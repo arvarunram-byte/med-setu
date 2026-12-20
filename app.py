@@ -3,9 +3,11 @@ from __future__ import annotations
 import argparse
 import hashlib
 import hmac
+import ipaddress
 import json
 import re
 import secrets
+import socket
 import threading
 import time
 from datetime import datetime, timezone
@@ -72,6 +74,18 @@ def parse_byte_range(header: str | None, size: int) -> tuple[int, int] | None:
             raise ValueError("Invalid range")
         end = min(end, size - 1)
     return start, end
+
+
+def detect_lan_ip() -> str:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        try:
+            sock.connect(("192.0.2.1", 80))
+            address = ipaddress.ip_address(sock.getsockname()[0])
+        except (OSError, ValueError) as error:
+            raise RuntimeError("Could not detect a local network address") from error
+    if not address.is_private or address.is_loopback:
+        raise RuntimeError("No private local network address was found")
+    return str(address)
 
 
 class PdfStore:
@@ -214,6 +228,10 @@ class PdfRequestHandler(BaseHTTPRequestHandler):
     def log_message(self, format_string: str, *args) -> None:
         return
 
+    def is_allowed_host(self) -> bool:
+        host = self.headers.get("Host", "").split(":", 1)[0].strip().lower()
+        return host in {"127.0.0.1", "localhost", self.server.host}
+
     def send_json(self, status: int, payload: dict) -> None:
         body = json.dumps(payload).encode("utf-8")
         self.send_response(status)
@@ -225,6 +243,9 @@ class PdfRequestHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self) -> None:
+        if not self.is_allowed_host():
+            self.send_json(403, {"error": "Unexpected host"})
+            return
         parsed = urlsplit(self.path)
         if parsed.path in STATIC_FILES:
             self._serve_static(parsed.path)
@@ -243,6 +264,9 @@ class PdfRequestHandler(BaseHTTPRequestHandler):
         self.send_json(404, {"error": "Not found"})
 
     def do_POST(self) -> None:
+        if not self.is_allowed_host():
+            self.send_json(403, {"error": "Unexpected host"})
+            return
         if self.headers.get("X-Local-Pdf-App") != "1":
             self.send_json(403, {"error": "Local API header required"})
             return
@@ -383,18 +407,33 @@ class PdfHttpServer(ThreadingHTTPServer):
     def __init__(self, address: tuple[str, int], store: PdfStore, static_dir: Path):
         self.store = store
         self.static_dir = static_dir
+        self.host = address[0]
         super().__init__(address, PdfRequestHandler)
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Localhost-only PDF vault")
+    parser = argparse.ArgumentParser(description="Local PDF vault")
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--data-dir", type=Path, default=Path("data"))
+    parser.add_argument(
+        "--lan",
+        action="store_true",
+        help="Bind to the detected private LAN address for same-Wi-Fi phone access",
+    )
     args = parser.parse_args()
+    if args.lan:
+        try:
+            host = detect_lan_ip()
+        except RuntimeError as error:
+            parser.error(str(error))
+    else:
+        host = "127.0.0.1"
     store = PdfStore(args.data_dir)
     static_dir = Path(__file__).resolve().parent / "static"
-    server = PdfHttpServer(("127.0.0.1", args.port), store, static_dir)
-    print(f"Local PDF Vault running at http://127.0.0.1:{server.server_port}", flush=True)
+    server = PdfHttpServer((host, args.port), store, static_dir)
+    print(f"Local PDF Vault running at http://{host}:{server.server_port}", flush=True)
+    if args.lan:
+        print("Use this address on devices connected to the same local network.", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
