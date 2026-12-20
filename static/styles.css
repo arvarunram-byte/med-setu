@@ -140,6 +140,15 @@ input:focus {
   color: #657188;
 }
 
+.pdf-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.pdf-actions button {
+  padding: 0.55rem 0.8rem;
+}
+
 .viewer-header,
 .dialog-actions {
   display: flex;
@@ -154,13 +163,15 @@ input:focus {
 }
 
 #close-viewer,
-#cancel-unlock {
+#cancel-unlock,
+#close-share {
   color: #344054;
   background: #e9edf4;
 }
 
 #close-viewer:hover,
-#cancel-unlock:hover {
+#cancel-unlock:hover,
+#close-share:hover {
   background: #d9e0eb;
 }
 

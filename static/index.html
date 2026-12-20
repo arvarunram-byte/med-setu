@@ -10,41 +10,70 @@
   <main class="container">
     <header class="hero">
       <h1>Local PDF Vault</h1>
-      <p>Your first open is free. Later opens ask for the password you set at upload.</p>
+      <p>First opens are free. Later opens ask for the password you set.</p>
     </header>
 
-    <section class="card" aria-labelledby="upload-heading">
-      <h2 id="upload-heading">Add a PDF</h2>
-      <form id="upload-form" class="stack">
+    <section id="owner-card" class="card" hidden>
+      <h2>Owner access</h2>
+      <p>Enter the owner password to manage PDFs on this hosted app.</p>
+      <form id="owner-form" class="stack">
         <label>
-          PDF file
-          <input id="pdf-file" type="file" accept="application/pdf,.pdf" required>
+          Owner password
+          <input id="owner-password" type="password" minlength="8" autocomplete="current-password" required>
         </label>
-        <label>
-          Password for later opens
-          <input id="pdf-password" type="password" minlength="8" autocomplete="new-password" required>
-          <small>At least 8 characters.</small>
-        </label>
-        <button id="upload-button" type="submit">Upload PDF</button>
+        <button id="owner-button" type="submit">Unlock management</button>
       </form>
-      <p id="upload-status" class="status" role="status"></p>
+      <p id="owner-status" class="status error" role="alert"></p>
     </section>
 
-    <section class="card" aria-labelledby="library-heading">
-      <h2 id="library-heading">Your PDFs</h2>
-      <ul id="pdf-list" class="pdf-list"></ul>
-      <p id="empty-state">No PDFs uploaded yet.</p>
-      <p id="list-status" class="status" role="status"></p>
-    </section>
+    <div id="management-content" hidden>
+      <section class="card" aria-labelledby="upload-heading">
+        <h2 id="upload-heading">Add a PDF</h2>
+        <form id="upload-form" class="stack">
+          <label>
+            PDF file
+            <input id="pdf-file" type="file" accept="application/pdf,.pdf" required>
+          </label>
+          <label>
+            Password for later opens
+            <input id="pdf-password" type="password" minlength="8" autocomplete="new-password" required>
+            <small>At least 8 characters.</small>
+          </label>
+          <button id="upload-button" type="submit">Upload PDF</button>
+        </form>
+        <p id="upload-status" class="status" role="status"></p>
+      </section>
 
-    <section id="viewer-section" class="card viewer" hidden>
-      <div class="viewer-header">
-        <h2 id="viewer-title">PDF</h2>
-        <button id="close-viewer" type="button">Close</button>
-      </div>
-      <iframe id="pdf-viewer" title="PDF viewer"></iframe>
-    </section>
+      <section class="card" aria-labelledby="library-heading">
+        <h2 id="library-heading">Your PDFs</h2>
+        <ul id="pdf-list" class="pdf-list"></ul>
+        <p id="empty-state">No PDFs uploaded yet.</p>
+        <p id="list-status" class="status" role="status"></p>
+      </section>
+
+      <section id="viewer-section" class="card viewer" hidden>
+        <div class="viewer-header">
+          <h2 id="viewer-title">PDF</h2>
+          <button id="close-viewer" type="button">Close</button>
+        </div>
+        <iframe id="pdf-viewer" title="PDF viewer"></iframe>
+      </section>
+    </div>
   </main>
+
+  <dialog id="share-dialog">
+    <h2>Share PDF</h2>
+    <p>Send this link to one recipient. Their first open is free; later opens require the PDF password.</p>
+    <label>
+      Share link
+      <input id="share-url" type="text" readonly>
+    </label>
+    <p id="share-status" class="status" role="status"></p>
+    <div class="dialog-actions">
+      <button id="close-share" type="button">Close</button>
+      <button id="copy-share" type="button">Copy link</button>
+    </div>
+  </dialog>
 
   <dialog id="password-dialog">
     <form id="unlock-form" class="stack">
