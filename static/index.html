@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Local PDF Vault</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="container">
+    <header class="hero">
+      <h1>Local PDF Vault</h1>
+      <p>Your first open is free. Later opens ask for the password you set at upload.</p>
+    </header>
+
+    <section class="card" aria-labelledby="upload-heading">
+      <h2 id="upload-heading">Add a PDF</h2>
+      <form id="upload-form" class="stack">
+        <label>
+          PDF file
+          <input id="pdf-file" type="file" accept="application/pdf,.pdf" required>
+        </label>
+        <label>
+          Password for later opens
+          <input id="pdf-password" type="password" minlength="8" autocomplete="new-password" required>
+          <small>At least 8 characters.</small>
+        </label>
+        <button id="upload-button" type="submit">Upload PDF</button>
+      </form>
+      <p id="upload-status" class="status" role="status"></p>
+    </section>
+
+    <section class="card" aria-labelledby="library-heading">
+      <h2 id="library-heading">Your PDFs</h2>
+      <ul id="pdf-list" class="pdf-list"></ul>
+      <p id="empty-state">No PDFs uploaded yet.</p>
+      <p id="list-status" class="status" role="status"></p>
+    </section>
+
+    <section id="viewer-section" class="card viewer" hidden>
+      <div class="viewer-header">
+        <h2 id="viewer-title">PDF</h2>
+        <button id="close-viewer" type="button">Close</button>
+      </div>
+      <iframe id="pdf-viewer" title="PDF viewer"></iframe>
+    </section>
+  </main>
+
+  <dialog id="password-dialog">
+    <form id="unlock-form" class="stack">
+      <h2>Password required</h2>
+      <p>This PDF has already been opened. Enter its password to open it again.</p>
+      <label>
+        Password
+        <input id="unlock-password" type="password" autocomplete="current-password" required>
+      </label>
+      <p id="unlock-status" class="status error" role="alert"></p>
+      <div class="dialog-actions">
+        <button id="cancel-unlock" type="button">Cancel</button>
+        <button id="unlock-button" type="submit">Unlock PDF</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>
