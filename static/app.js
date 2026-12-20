@@ -1,5 +1,11 @@
 'use strict';
 
+const ownerCard = document.querySelector('#owner-card');
+const ownerForm = document.querySelector('#owner-form');
+const ownerPasswordInput = document.querySelector('#owner-password');
+const ownerButton = document.querySelector('#owner-button');
+const ownerStatus = document.querySelector('#owner-status');
+const managementContent = document.querySelector('#management-content');
 const uploadForm = document.querySelector('#upload-form');
 const fileInput = document.querySelector('#pdf-file');
 const passwordInput = document.querySelector('#pdf-password');
@@ -18,18 +24,30 @@ const unlockPassword = document.querySelector('#unlock-password');
 const unlockStatus = document.querySelector('#unlock-status');
 const unlockButton = document.querySelector('#unlock-button');
 const cancelUnlockButton = document.querySelector('#cancel-unlock');
+const shareDialog = document.querySelector('#share-dialog');
+const shareUrlInput = document.querySelector('#share-url');
+const shareStatus = document.querySelector('#share-status');
+const copyShareButton = document.querySelector('#copy-share');
+const closeShareButton = document.querySelector('#close-share');
 const pdfNames = new Map();
 let activePdfId = null;
+let publicMode = false;
+let ownerPassword = sessionStorage.getItem('pdfVaultOwnerPassword') || '';
 
 async function api(url, options = {}) {
   const headers = new Headers(options.headers || {});
   if (options.method && options.method !== 'GET') {
     headers.set('X-Local-Pdf-App', '1');
   }
+  if (ownerPassword) {
+    headers.set('X-Owner-Password', encodeURIComponent(ownerPassword));
+  }
   const response = await fetch(url, { ...options, headers });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(payload.error || `Request failed (${response.status})`);
+    const error = new Error(payload.error || `Request failed (${response.status})`);
+    error.status = response.status;
+    throw error;
   }
   return payload;
 }
@@ -37,6 +55,27 @@ async function api(url, options = {}) {
 function setStatus(element, message, isError = false) {
   element.textContent = message;
   element.classList.toggle('error', isError);
+}
+
+function showManagement() {
+  managementContent.hidden = false;
+  ownerCard.hidden = true;
+}
+
+function showOwnerAccess(message = '') {
+  managementContent.hidden = true;
+  ownerCard.hidden = false;
+  setStatus(ownerStatus, message, Boolean(message));
+}
+
+function handleAuthError(error) {
+  if (publicMode && error.status === 403) {
+    ownerPassword = '';
+    sessionStorage.removeItem('pdfVaultOwnerPassword');
+    showOwnerAccess('Owner password required');
+    return true;
+  }
+  return false;
 }
 
 function renderPdfs(pdfs) {
@@ -49,14 +88,21 @@ function renderPdfs(pdfs) {
     const details = document.createElement('div');
     const name = document.createElement('strong');
     const meta = document.createElement('small');
+    const actions = document.createElement('div');
     const openButton = document.createElement('button');
+    const shareButton = document.createElement('button');
     name.textContent = pdf.name;
-    meta.textContent = pdf.opened ? 'Password required on next open' : 'First open is free';
+    meta.textContent = pdf.opened ? 'Password required on next local open' : 'First local open is free';
     openButton.type = 'button';
     openButton.textContent = 'Open';
     openButton.addEventListener('click', () => openPdf(pdf.id));
+    shareButton.type = 'button';
+    shareButton.textContent = 'Share';
+    shareButton.addEventListener('click', () => createShareLink(pdf.id));
+    actions.className = 'pdf-actions';
+    actions.append(openButton, shareButton);
     details.append(name, meta);
-    item.append(details, openButton);
+    item.append(details, actions);
     pdfList.append(item);
   }
 }
@@ -67,7 +113,24 @@ async function loadPdfs() {
     renderPdfs(payload.pdfs);
     setStatus(listStatus, '');
   } catch (error) {
-    setStatus(listStatus, error.message, true);
+    if (!handleAuthError(error)) {
+      setStatus(listStatus, error.message, true);
+    }
+  }
+}
+
+async function loadConfig() {
+  try {
+    const payload = await api('/api/config');
+    publicMode = payload.public_mode;
+    if (!publicMode || ownerPassword) {
+      showManagement();
+      await loadPdfs();
+    } else {
+      showOwnerAccess();
+    }
+  } catch (error) {
+    showOwnerAccess(error.message);
   }
 }
 
@@ -91,9 +154,44 @@ async function openPdf(pdfId) {
       showViewer(pdfId, result.content_url);
     }
   } catch (error) {
-    setStatus(listStatus, error.message, true);
+    if (!handleAuthError(error)) {
+      setStatus(listStatus, error.message, true);
+    }
   }
 }
+
+async function createShareLink(pdfId) {
+  try {
+    const result = await api(`/api/pdfs/${pdfId}/share`, { method: 'POST' });
+    shareUrlInput.value = result.url;
+    setStatus(shareStatus, '');
+    shareDialog.showModal();
+    shareUrlInput.select();
+  } catch (error) {
+    if (!handleAuthError(error)) {
+      setStatus(listStatus, error.message, true);
+    }
+  }
+}
+
+ownerForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  ownerButton.disabled = true;
+  ownerPassword = ownerPasswordInput.value;
+  try {
+    const payload = await api('/api/pdfs');
+    sessionStorage.setItem('pdfVaultOwnerPassword', ownerPassword);
+    showManagement();
+    renderPdfs(payload.pdfs);
+    ownerForm.reset();
+    setStatus(ownerStatus, '');
+  } catch (error) {
+    ownerPassword = '';
+    showOwnerAccess(error.message);
+  } finally {
+    ownerButton.disabled = false;
+  }
+});
 
 uploadForm.addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -110,10 +208,12 @@ uploadForm.addEventListener('submit', async (event) => {
       body: file
     });
     uploadForm.reset();
-    setStatus(uploadStatus, 'PDF uploaded. Its first open is free.');
+    setStatus(uploadStatus, 'PDF uploaded. You can now open it or create a share link.');
     await loadPdfs();
   } catch (error) {
-    setStatus(uploadStatus, error.message, true);
+    if (!handleAuthError(error)) {
+      setStatus(uploadStatus, error.message, true);
+    }
   } finally {
     uploadButton.disabled = false;
   }
@@ -136,7 +236,9 @@ unlockForm.addEventListener('submit', async (event) => {
     passwordDialog.close();
     showViewer(pdfId, result.content_url);
   } catch (error) {
-    setStatus(unlockStatus, error.message, true);
+    if (!handleAuthError(error)) {
+      setStatus(unlockStatus, error.message, true);
+    }
   } finally {
     unlockButton.disabled = false;
   }
@@ -151,5 +253,16 @@ closeViewerButton.addEventListener('click', () => {
   viewerIframe.src = 'about:blank';
   viewerSection.hidden = true;
 });
+closeShareButton.addEventListener('click', () => shareDialog.close());
+copyShareButton.addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(shareUrlInput.value);
+    setStatus(shareStatus, 'Link copied');
+  } catch {
+    shareUrlInput.focus();
+    shareUrlInput.select();
+    setStatus(shareStatus, 'The link is selected; copy it manually.');
+  }
+});
 
-loadPdfs();
+loadConfig();

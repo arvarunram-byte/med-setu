@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shared PDF</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="container">
+    <header class="hero">
+      <h1>Shared PDF</h1>
+      <p>Your first open is free. Later opens require the PDF password.</p>
+    </header>
+    <p id="share-status" class="status error" role="alert"></p>
+
+    <section id="share-password-card" class="card" hidden>
+      <h2>Password required</h2>
+      <form id="share-unlock-form" class="stack">
+        <label>
+          PDF password
+          <input id="share-unlock-password" type="password" autocomplete="current-password" required>
+        </label>
+        <p id="share-unlock-status" class="status error" role="alert"></p>
+        <button id="share-unlock-button" type="submit">Unlock PDF</button>
+      </form>
+    </section>
+
+    <section id="share-viewer-section" class="card viewer" hidden>
+      <iframe id="pdf-viewer" title="Shared PDF viewer"></iframe>
+    </section>
+  </main>
+  <script src="/share.js" defer></script>
+</body>
+</html>
