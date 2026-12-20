@@ -1,13 +1,15 @@
+import http.client
 import json
 import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, quote, urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
 
-from app import PdfHttpServer, PdfStore, parse_byte_range
+from app import PdfHttpServer, PdfStore, detect_lan_ip, parse_byte_range
 
 PDF_CONTENT = b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n"
 PASSWORD = "correct-horse"
@@ -84,6 +86,32 @@ class ByteRangeTests(unittest.TestCase):
             parse_byte_range("bytes=999-1000", len(PDF_CONTENT))
         with self.assertRaises(ValueError):
             parse_byte_range("items=0-4", len(PDF_CONTENT))
+
+
+class LanDetectionTests(unittest.TestCase):
+    @patch("app.socket.socket")
+    def test_detects_private_lan_address(self, socket_mock):
+        sock = socket_mock.return_value.__enter__.return_value
+        sock.getsockname.return_value = ("192.168.1.50", 54321)
+
+        self.assertEqual(detect_lan_ip(), "192.168.1.50")
+        sock.connect.assert_called_once_with(("192.0.2.1", 80))
+
+    @patch("app.socket.socket")
+    def test_rejects_public_address(self, socket_mock):
+        sock = socket_mock.return_value.__enter__.return_value
+        sock.getsockname.return_value = ("8.8.8.8", 54321)
+
+        with self.assertRaises(RuntimeError):
+            detect_lan_ip()
+
+    @patch("app.socket.socket")
+    def test_rejects_loopback_address(self, socket_mock):
+        sock = socket_mock.return_value.__enter__.return_value
+        sock.getsockname.return_value = ("127.0.0.1", 54321)
+
+        with self.assertRaises(RuntimeError):
+            detect_lan_ip()
 
 
 class PdfServerTests(unittest.TestCase):
@@ -203,6 +231,16 @@ class PdfServerTests(unittest.TestCase):
             self.upload_pdf(content=b"not a pdf")
         self.assertEqual(invalid_pdf.exception.code, 400)
         invalid_pdf.exception.close()
+
+    def test_rejects_unexpected_host_header(self):
+        connection = http.client.HTTPConnection(
+            "127.0.0.1", self.server.server_port, timeout=5
+        )
+        connection.request("GET", "/", headers={"Host": "evil.example"})
+        response = connection.getresponse()
+        self.assertEqual(response.status, 403)
+        response.read()
+        connection.close()
 
 
 if __name__ == "__main__":
